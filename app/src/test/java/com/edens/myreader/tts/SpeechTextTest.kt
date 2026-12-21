@@ -67,8 +67,23 @@ class SpeechTextTest {
     }
 
     @Test
-    fun `dialogue keeps its punctuation intact`() {
-        assertEquals("“Why?” she asked.", SpeechText.forSpeech("“Why?” she asked."))
+    fun `dialogue keeps its punctuation while dropping quotes`() {
+        assertEquals("Why? she asked.", SpeechText.forSpeech("“Why?” she asked."))
+        assertEquals("Gloves, Titov said.", SpeechText.forSpeech("\"Gloves,\" Titov said."))
+        assertEquals(
+            "Gloves, Titov said.",
+            SpeechText.forSpeech("«Gloves,» Titov said."),
+        )
+    }
+
+    @Test
+    fun `apostrophes inside words are kept`() {
+        assertEquals("I don’t know.", SpeechText.forSpeech("I don’t know."))
+        assertEquals("I don't know.", SpeechText.forSpeech("I don't know."))
+        assertEquals(
+            "Titov’s gloves, she said.",
+            SpeechText.forSpeech("‘Titov’s gloves,’ she said."),
+        )
     }
 
     @Test

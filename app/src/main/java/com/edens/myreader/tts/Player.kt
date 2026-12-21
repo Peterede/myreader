@@ -290,7 +290,28 @@ class Player(context: Context, private val store: BookStore) {
     /** Selects the layout matching the current multi-voice setting. */
     private fun applyParts() {
         val source = if (_state.value.multiVoice) dialogueParts else plainParts
-        spoken = source.map { SpokenChapter(it) }
+        val coalesce = _state.value.multiVoice && usingSupertonic()
+        spoken = source.map { chapter ->
+            SpokenChapter(
+                if (coalesce) DialogueAnalyzer.coalesceShortSentences(chapter) else chapter,
+            )
+        }
+    }
+
+    /**
+     * Supertonic drops words from short utterances, so its multi-voice layout
+     * avoids splitting short dialogue sentences into tiny fragments.
+     */
+    private fun usingSupertonic(): Boolean {
+        val engine = _state.value.enginePackage ?: resolveEnginePackage()
+        if (engine != null) return engine == SUPERTONIC_PACKAGE
+        val system = runCatching {
+            Settings.Secure.getString(
+                appContext.contentResolver,
+                Settings.Secure.TTS_DEFAULT_SYNTH,
+            )
+        }.getOrNull()
+        return system == SUPERTONIC_PACKAGE
     }
 
     fun play() {
@@ -425,6 +446,7 @@ class Player(context: Context, private val store: BookStore) {
         // Voices belong to the engine, so the old list is stale; the new one
         // arrives once the engine is connected.
         _state.update { it.copy(enginePackage = packageName, voices = emptyList()) }
+        applyParts()
         ensureTts()
         if (playing) {
             requestAudioFocus()
@@ -701,6 +723,7 @@ class Player(context: Context, private val store: BookStore) {
             return
         }
         tts?.setOnUtteranceProgressListener(utteranceListener)
+        applyParts()
         applySpeechSetup()
         if (_state.value.isPlaying) restartSpeech()
     }

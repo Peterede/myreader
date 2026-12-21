@@ -42,6 +42,11 @@ internal object DialogueAnalyzer {
     /** Characters of narration inspected on each side of a quote for a tag. */
     private const val WINDOW = 100
 
+    /** Below these sizes an utterance is too short for some engines to read reliably. */
+    private const val SHORT_UTTERANCE_MAX_CHARS = 48
+    private const val SHORT_UTTERANCE_MAX_WORDS = 7
+    private const val TINY_PART_MAX_CHARS = 10
+
     private val WHITESPACE = Regex("""\s+""")
 
     /**
@@ -226,6 +231,47 @@ internal object DialogueAnalyzer {
             if (first) add(sentence, null, dialogue = false)
         }
         return parts
+    }
+
+    /**
+     * Keeps very short sentences in a single piece for engines that drop words
+     * from short utterances. Splitting `“Gloves,” Titov said.` into `Gloves,`
+     * and `Titov said.` gives the engine two tiny utterances; a short sentence
+     * read in its speaking character's voice is better than a line that loses
+     * a word. Longer sentences keep the per-character split.
+     */
+    internal fun coalesceShortSentences(parts: List<SpeechPart>): List<SpeechPart> {
+        if (parts.size < 2) return parts
+        val result = mutableListOf<SpeechPart>()
+        var i = 0
+        while (i < parts.size) {
+            val sentence = parts[i].sentence
+            var j = i + 1
+            while (j < parts.size && parts[j].sentence == sentence) j++
+            val group = parts.subList(i, j)
+            if (group.size > 1 && isShortUtterance(group)) {
+                result += SpeechPart(
+                    sentence = sentence,
+                    speaker = group.firstNotNullOfOrNull { it.speaker },
+                    text = group.joinToString(" ") { it.text },
+                    startsParagraph = group.first().startsParagraph,
+                    isDialogue = group.any { it.isDialogue },
+                )
+            } else {
+                result += group
+            }
+            i = j
+        }
+        return result
+    }
+
+    private fun isShortUtterance(parts: List<SpeechPart>): Boolean {
+        val words = parts.sumOf { part ->
+            part.text.split(WHITESPACE).count { word -> word.isNotEmpty() }
+        }
+        return parts.sumOf { it.text.length } <= SHORT_UTTERANCE_MAX_CHARS ||
+            words <= SHORT_UTTERANCE_MAX_WORDS ||
+            parts.any { it.text.length <= TINY_PART_MAX_CHARS }
     }
 
     private fun String.beforeQuote(): String =

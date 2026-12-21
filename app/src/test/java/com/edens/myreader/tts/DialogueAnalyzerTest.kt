@@ -114,6 +114,41 @@ class DialogueAnalyzerTest {
     }
 
     @Test
+    fun `a short dialogue sentence stays in one voice piece`() {
+        val chapter = analyze("“Made by devils,” Titov said.")
+
+        val piece = DialogueAnalyzer.coalesceShortSentences(chapter.parts).single()
+
+        assertEquals("Made by devils, Titov said.", piece.text)
+        assertEquals("Titov", piece.speaker)
+        assertTrue(piece.isDialogue)
+    }
+
+    @Test
+    fun `a long dialogue sentence keeps its voices split`() {
+        val chapter = analyze(
+            "“This is a much longer line of dialogue that surely needs a separate voice,” Titov said.",
+        )
+
+        val kept = DialogueAnalyzer.coalesceShortSentences(chapter.parts)
+
+        assertEquals(chapter.parts.map { it.text }, kept.map { it.text })
+    }
+
+    @Test
+    fun `a one-word quote inside a long sentence stays in one piece`() {
+        val chapter = analyze("Abramova picked up the tube, hesitated, and said, “Gloves,” to Titov.")
+
+        val merged = DialogueAnalyzer.coalesceShortSentences(chapter.parts)
+
+        assertEquals(1, merged.size)
+        assertEquals(
+            "Abramova picked up the tube, hesitated, and said, Gloves, to Titov.",
+            merged.single().text,
+        )
+    }
+
+    @Test
     fun `dialogue lines are counted per character`() {
         val chapter = analyze(
             "“One,” said Maria.",

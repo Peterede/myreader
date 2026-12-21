@@ -28,6 +28,10 @@ import java.util.Locale
  *    `word—word` is not pronounced as a single token.
  *  - runs of dots collapse to `…`, and `!!!` / `?!?` collapse to a single mark,
  *    which stops the engine from shouting or stretching the word.
+ *  - quotation marks are dropped (apostrophes inside words stay): several
+ *    engines drop a whole token that carries a leading or trailing quote, so
+ *    `“Gloves,” Titov said.` loses the quoted word. The reader still shows the
+ *    quotes, and punctuation already carries the pauses they imply.
  */
 object SpeechText {
 
@@ -55,9 +59,16 @@ object SpeechText {
     private val SPACED_HYPHEN = Regex("""\s+-\s+""")
     private val SPACE_BEFORE_PUNCT = Regex("""[ \t]+([,.;:!?…)\]}»”’])""")
     private val WHITESPACE = Regex("""\s+""")
+    // Double quotes and guillemets are always quotation marks. Single quotes
+    // are only dropped at a word's edge, so apostrophes (`don’t`, `Titov’s`)
+    // survive.
+    private val QUOTES = Regex(
+        """["“”„‟«»‹›＂]|(?<![A-Za-z])['‘’‚‛]|['‘’‚‛](?![A-Za-z])""",
+    )
 
     fun forSpeech(sentence: String): String {
         var s = sentence.replace(';', ',')
+        s = QUOTES.replace(s, "")
         s = SPOKEN_ABBREVIATION.replace(s) { m ->
             val abbreviation = m.groupValues[1].lowercase(Locale.ROOT)
             val spoken = when (abbreviation) {
